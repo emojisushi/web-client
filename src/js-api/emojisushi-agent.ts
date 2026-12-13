@@ -305,8 +305,9 @@ export function createEmojisushiAgent(options: { service: string }) {
       // Poster promotions whose gifts were shown; the order is refused if one
       // no longer applies, e.g. its time window closed
       expected_promotions?: number[];
-      // the discount instead of the gift when both apply; the gift without it
-      promotion_choice?: "gift" | "discount";
+      // the discount instead of the gift when both apply; "none": no promotion,
+      // to spend bonus points instead; the gift without it
+      promotion_choice?: "gift" | "discount" | "none";
 
       cart: {
         items: {

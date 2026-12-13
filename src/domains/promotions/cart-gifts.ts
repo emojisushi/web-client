@@ -29,8 +29,9 @@ export type CartDiscount = {
 
 export type OrderType = "takeaway" | "courier";
 
-// which promotion an order takes when both a gift and a discount apply
-export type PromotionPreference = "gift" | "discount";
+// what an order takes when it has a choice: the gift, the discount, or no
+// promotion at all ("none") so that bonus points can be spent instead
+export type PromotionPreference = "gift" | "discount" | "none";
 
 const qualifyingCount = (items: CartItem[], promotion: IPosterGiftPromotion) =>
   items.reduce(
@@ -48,8 +49,9 @@ type PromotionOptions = {
   time?: string;
   // the order's type, when known; without it only promotions for all orders apply
   orderType?: OrderType;
-  // "discount": the discount instead of the gifts when both apply (the client's
-  // choice at checkout, sent as promotion_choice); otherwise the gifts win
+  // the client's choice at checkout, sent as promotion_choice: "discount" takes
+  // the discount instead of the gifts when both apply, "none" takes no promotion
+  // (bonus points instead); otherwise the gifts win
   prefer?: PromotionPreference;
 };
 
@@ -91,7 +93,7 @@ export const getCartGifts = (
   promotions: IPosterPromotion[] = [],
   options: PromotionOptions = {}
 ): CartGift[] =>
-  discountChosen(items, promotions, options)
+  options.prefer === "none" || discountChosen(items, promotions, options)
     ? []
     : qualifyingGifts(items, promotions, options);
 
@@ -162,8 +164,10 @@ export const getCartDiscount = (
   promotions: IPosterPromotion[] = [],
   options: PromotionOptions = {}
 ): CartDiscount | null =>
-  discountChosen(items, promotions, options) ||
-  qualifyingGifts(items, promotions, options).length === 0
+  options.prefer === "none"
+    ? null
+    : discountChosen(items, promotions, options) ||
+      qualifyingGifts(items, promotions, options).length === 0
     ? qualifyingDiscount(items, promotions, options)
     : null;
 

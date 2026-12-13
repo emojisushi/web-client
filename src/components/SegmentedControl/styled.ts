@@ -5,7 +5,8 @@ const Wrapper = styled.div`
   background: ${({ theme }) => theme.colors.canvas.inset2};
   box-shadow: ${({ theme }) => theme.shadows.canvasShadow};
   border-radius: ${({ theme }) => theme.borderRadius.smooth};
-  height: 40px;
+  /* grows when a label wraps onto a second line, e.g. on a narrow phone */
+  min-height: 40px;
   width: 100%;
   display: flex;
   overflow: hidden;
@@ -15,9 +16,12 @@ const Label = styled.label<{
   $selected: boolean;
 }>`
   position: relative;
-  padding: 0 4px;
+  /* room below for the selected marker when the label takes two lines */
+  padding: 6px 6px 9px;
   margin: 2px;
   font-size: 14px;
+  line-height: 1.2;
+  text-align: center;
   width: 100%;
   display: flex;
   justify-content: center;
