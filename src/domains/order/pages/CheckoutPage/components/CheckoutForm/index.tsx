@@ -74,7 +74,6 @@ import {
   getAvailableDiscount,
   getCartDiscount,
   getCartGifts,
-  getPromotionConflict,
   OrderType,
   PromotionPreference,
 } from "~domains/promotions/cart-gifts";
@@ -1099,17 +1098,63 @@ export const CheckoutForm = observer(
       : isCourierShipmentMethod
       ? "courier"
       : undefined;
-    // promotions do not combine: a gift and a discount the cart both gets
-    const promotionConflict = getPromotionConflict(
+    // Points can pay for the order (after the discount) but a courier order is
+    // always paid at least the area's minimum (with a minimum of 200 an order of
+    // 205 takes 5 points), and — when it got free delivery — at least the free
+    // delivery threshold, or the register charges delivery. Whole hryvnias, like
+    // the backend.
+    const minOrderKop = Math.round((Number(selectedAddress?.min) || 0) * 100);
+    const freeDeliveryFromKop = Math.round(
+      (Number(selectedAddress?.min_amount) || 0) * 100
+    );
+    const minPaymentKop = isCourierShipmentMethod
+      ? Math.max(
+          minOrderKop,
+          freeDeliveryFromKop > 0 &&
+            Math.round(cartTotal * 100) >= freeDeliveryFromKop
+            ? freeDeliveryFromKop
+            : 0
+        )
+      : 0;
+
+    // A gift, a discount and bonus points do not combine. What this order could
+    // take, each on its own: the client picks one when there is more than one
+    // (sent as promotion_choice). The gift is preselected, then the discount, as
+    // that is what the backend gives without a choice.
+    const baseOptions = { time: kyivNow, orderType };
+    const availableGifts = getCartGifts(
       cart?.items,
       posterPromotions,
-      { time: kyivNow, orderType }
+      baseOptions
     );
-    // When both apply the client picks one (sent as promotion_choice); the gift
-    // is preselected, as it is what the backend gives without a choice.
-    const canChoosePromotion = !!promotionConflict;
+    const availableDiscount = getCartDiscount(cart?.items, posterPromotions, {
+      ...baseOptions,
+      prefer: "discount",
+    });
+    // what points could pay if the order took no promotion
+    const bonusLimitWithoutPromotionUAH = Math.min(
+      usableBonusesUAH,
+      Math.max(
+        0,
+        Math.floor((Math.round(cartTotal * 100) - minPaymentKop) / 100)
+      )
+    );
+    const promotionChoices: PromotionPreference[] = [
+      ...(availableGifts.length ? (["gift"] as const) : []),
+      ...(availableDiscount ? (["discount"] as const) : []),
+      ...((availableGifts.length || availableDiscount) &&
+      showBonuses &&
+      bonusLimitWithoutPromotionUAH > 0
+        ? (["none"] as const)
+        : []),
+    ];
+    const canChoosePromotion = promotionChoices.length > 1;
     const promotionPreference: PromotionPreference | undefined =
-      canChoosePromotion ? promotionChoice : undefined;
+      canChoosePromotion
+        ? promotionChoices.includes(promotionChoice)
+          ? promotionChoice
+          : promotionChoices[0]
+        : undefined;
     const promotionOptions = {
       time: kyivNow,
       orderType,
@@ -1143,12 +1188,6 @@ export const CheckoutForm = observer(
       onPromotionPreferenceChange?.(promotionPreference);
     }, [promotionPreference]);
 
-    // Points can pay for the order (after the discount) but a courier order is
-    // always paid at least the area's minimum: with a minimum of 200 an order of
-    // 205 takes 5 points. Whole hryvnias, like the backend.
-    const minPaymentKop = isCourierShipmentMethod
-      ? Math.round((Number(selectedAddress?.min) || 0) * 100)
-      : 0;
     const payableKop =
       Math.round(cartTotal * 100) - (promotionDiscount?.amount ?? 0);
     // Points do not combine with any promotion — a discount (10% off takeaway)
@@ -1770,19 +1809,139 @@ export const CheckoutForm = observer(
               unavailableProducts={unavailableProducts}
             />
           </div>
-          {showBonuses && appliedPromotionName && (
-            <div
-              style={{
-                marginTop: 20,
-              }}
-            >
+          {isCallCenterAdmin && (
+            <S.CallCenterSection>
+              <S.CallCenterSectionTitle>
+                {t("checkout.form.call_center.title")}
+              </S.CallCenterSectionTitle>
+              {!!clientBonus?.found && (
+                <p style={{ marginTop: 15 }}>
+                  {t("checkout.form.client_bonus_balance", {
+                    amount: Math.floor(clientBonus.balance / 100),
+                  })}
+                </p>
+              )}
               <S.Control>
-                {t("checkout.form.bonus_with_promotion", {
-                  name: appliedPromotionName,
-                })}
+                <SkeletonWrap loading={loading}>
+                  <Checkbox
+                    name={"call_center_order"}
+                    checked={markAsCallCenterOrder}
+                    onChange={(e) => setMarkAsCallCenterOrder(e.target.checked)}
+                  >
+                    {t("checkout.form.call_center.mark_comment")}
+                  </Checkbox>
+                </SkeletonWrap>
               </S.Control>
+              <S.Control>
+                <Input
+                  loading={loading}
+                  type={"date"}
+                  label={t("checkout.form.delivery_time")}
+                  min={earliestDeliverySlot.slice(0, 10)}
+                  value={deliveryDate}
+                  onChange={(e) => {
+                    const date = e.currentTarget.value;
+                    setDeliveryDate(date);
+                    if (!date) {
+                      setDeliveryHour("");
+                      setDeliveryMinute("");
+                    } else {
+                      resetDeliveryTimeIfPast(
+                        date,
+                        deliveryHour,
+                        deliveryMinute
+                      );
+                    }
+                  }}
+                  style={{ colorScheme: "dark" }}
+                />
+                <FlexBox style={{ gap: 10, marginTop: 10 }}>
+                  <Dropdown
+                    showSkeleton={loading}
+                    width={"154px"}
+                    placeholder={t("checkout.form.delivery_hour")}
+                    options={deliveryHourOptions}
+                    value={deliveryHour || null}
+                    onChange={(value) => {
+                      const hour = value ? value + "" : "";
+                      setDeliveryHour(hour);
+                      resetDeliveryTimeIfPast(
+                        deliveryDate,
+                        hour,
+                        deliveryMinute
+                      );
+                    }}
+                  />
+                  <Dropdown
+                    showSkeleton={loading}
+                    width={"154px"}
+                    placeholder={t("checkout.form.delivery_minute")}
+                    options={deliveryMinuteOptions}
+                    value={deliveryMinute || null}
+                    onChange={(value) =>
+                      setDeliveryMinute(value ? value + "" : "")
+                    }
+                  />
+                </FlexBox>
+              </S.Control>
+            </S.CallCenterSection>
+          )}
+          {canChoosePromotion && (
+            <div style={{ marginTop: 20 }}>
+              <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 6 }}>
+                {t(
+                  promotionChoices.includes("none")
+                    ? "checkout.promotion_choice_with_bonuses"
+                    : "checkout.promotion_choice"
+                )}
+              </div>
+              <SegmentedControl
+                name="promotion_choice"
+                items={promotionChoices.map((choice) => ({
+                  value: choice,
+                  label:
+                    choice === "gift"
+                      ? t("checkout.promotion_choice_gift", {
+                          gift: availableGifts
+                            .map((gift) => gift.gift.name)
+                            .join(", "),
+                        })
+                      : choice === "discount"
+                      ? t("checkout.promotion_choice_discount", {
+                          percent: availableDiscount?.percent,
+                        })
+                      : t("checkout.promotion_choice_bonuses", {
+                          amount: bonusLimitWithoutPromotionUAH,
+                        }),
+                }))}
+                value={promotionPreference ?? null}
+                onChange={(e) => {
+                  const choice = promotionChoices.find(
+                    (c) => c === e.currentTarget.value
+                  );
+                  if (!choice) {
+                    return;
+                  }
+                  setPromotionChoice(choice);
+                }}
+              />
             </div>
           )}
+          {showBonuses &&
+            appliedPromotionName &&
+            !promotionChoices.includes("none") && (
+              <div
+                style={{
+                  marginTop: 20,
+                }}
+              >
+                <S.Control>
+                  {t("checkout.form.bonus_with_promotion", {
+                    name: appliedPromotionName,
+                  })}
+                </S.Control>
+              </div>
+            )}
           {showBonuses &&
             !bonusesUsable &&
             !appliedPromotionName &&
@@ -1884,83 +2043,6 @@ export const CheckoutForm = observer(
               </S.Control>
             </div>
           )}
-          {isCallCenterAdmin && (
-            <S.CallCenterSection>
-              <S.CallCenterSectionTitle>
-                {t("checkout.form.call_center.title")}
-              </S.CallCenterSectionTitle>
-              {!!clientBonus?.found && (
-                <p style={{ marginTop: 15 }}>
-                  {t("checkout.form.client_bonus_balance", {
-                    amount: Math.floor(clientBonus.balance / 100),
-                  })}
-                </p>
-              )}
-              <S.Control>
-                <SkeletonWrap loading={loading}>
-                  <Checkbox
-                    name={"call_center_order"}
-                    checked={markAsCallCenterOrder}
-                    onChange={(e) => setMarkAsCallCenterOrder(e.target.checked)}
-                  >
-                    {t("checkout.form.call_center.mark_comment")}
-                  </Checkbox>
-                </SkeletonWrap>
-              </S.Control>
-              <S.Control>
-                <Input
-                  loading={loading}
-                  type={"date"}
-                  label={t("checkout.form.delivery_time")}
-                  min={earliestDeliverySlot.slice(0, 10)}
-                  value={deliveryDate}
-                  onChange={(e) => {
-                    const date = e.currentTarget.value;
-                    setDeliveryDate(date);
-                    if (!date) {
-                      setDeliveryHour("");
-                      setDeliveryMinute("");
-                    } else {
-                      resetDeliveryTimeIfPast(
-                        date,
-                        deliveryHour,
-                        deliveryMinute
-                      );
-                    }
-                  }}
-                  style={{ colorScheme: "dark" }}
-                />
-                <FlexBox style={{ gap: 10, marginTop: 10 }}>
-                  <Dropdown
-                    showSkeleton={loading}
-                    width={"154px"}
-                    placeholder={t("checkout.form.delivery_hour")}
-                    options={deliveryHourOptions}
-                    value={deliveryHour || null}
-                    onChange={(value) => {
-                      const hour = value ? value + "" : "";
-                      setDeliveryHour(hour);
-                      resetDeliveryTimeIfPast(
-                        deliveryDate,
-                        hour,
-                        deliveryMinute
-                      );
-                    }}
-                  />
-                  <Dropdown
-                    showSkeleton={loading}
-                    width={"154px"}
-                    placeholder={t("checkout.form.delivery_minute")}
-                    options={deliveryMinuteOptions}
-                    value={deliveryMinute || null}
-                    onChange={(value) =>
-                      setDeliveryMinute(value ? value + "" : "")
-                    }
-                  />
-                </FlexBox>
-              </S.Control>
-            </S.CallCenterSection>
-          )}
           <div
             style={{
               marginTop: 20,
@@ -2043,42 +2125,6 @@ export const CheckoutForm = observer(
                         </FlexBox>
                       )}
                     </>
-                  )}
-                  {canChoosePromotion && promotionConflict && (
-                    <div style={{ margin: "10px 0" }}>
-                      <div
-                        style={{ fontSize: 13, opacity: 0.8, marginBottom: 6 }}
-                      >
-                        {t("checkout.promotion_choice")}
-                      </div>
-                      <SegmentedControl
-                        name="promotion_choice"
-                        items={[
-                          {
-                            value: "gift",
-                            label: t("checkout.promotion_choice_gift", {
-                              gift: promotionConflict.gifts
-                                .map((gift) => gift.gift.name)
-                                .join(", "),
-                            }),
-                          },
-                          {
-                            value: "discount",
-                            label: t("checkout.promotion_choice_discount", {
-                              percent: promotionConflict.discount.percent,
-                            }),
-                          },
-                        ]}
-                        value={promotionChoice}
-                        onChange={(e) =>
-                          setPromotionChoice(
-                            e.currentTarget.value === "discount"
-                              ? "discount"
-                              : "gift"
-                          )
-                        }
-                      />
-                    </div>
                   )}
                   {promotionDiscount && (
                     <FlexBox justifyContent="space-between">

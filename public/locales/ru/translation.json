@@ -172,8 +172,10 @@
     "delivery_price" : "Доставка:",
     "promotion_discount": "Скидка «{{name}}» ({{percent}}%):",
     "promotion_choice": "Акции не суммируются — выберите одну:",
-    "promotion_choice_gift": "Подарок: {{gift}}",
+    "promotion_choice_gift": "Подарок",
     "promotion_choice_discount": "Скидка {{percent}}%",
+    "promotion_choice_bonuses": "Бонусы до {{amount}} ₴",
+    "promotion_choice_with_bonuses": "Акции и бонусы не суммируются — выберите одно:",
     "bonus_min_payment_note": "Бонусами можно оплатить не больше {{max}} ₴: заказ с доставкой нужно оплатить как минимум на минимальную сумму доставки — {{min}} ₴",
     "bonus_discount": "Оплата бонусами:"
   },
