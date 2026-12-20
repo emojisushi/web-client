@@ -148,6 +148,7 @@
       "dont_call": "Do not callback",
       "use_bonus": "Use bonus points (available: {{amount}} UAH)",
       "bonus_min_payment": "Bonus points unavailable: a delivery order is paid at least {{min}} UAH",
+      "bonus_free_delivery": "Add {{missing}} UAH more to get free delivery and use your bonus points",
       "bonus_with_promotion": "Bonus points can't be used together with the «{{name}}» promotion",
       "bonus_suffix": "bonuses",
       "bonus_max": "MAX",

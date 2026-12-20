@@ -1116,6 +1116,14 @@ export const CheckoutForm = observer(
             : 0
         )
       : 0;
+    // A courier order spends points only once it reaches free delivery, as the
+    // backend enforces: how much is still missing, 0 when it may.
+    const missingForBonusesKop =
+      isCourierShipmentMethod &&
+      freeDeliveryFromKop > 0 &&
+      Math.round(cartTotal * 100) < freeDeliveryFromKop
+        ? freeDeliveryFromKop - Math.round(cartTotal * 100)
+        : 0;
 
     // A gift, a discount and bonus points do not combine. What this order could
     // take, each on its own: the client picks one when there is more than one
@@ -1132,13 +1140,15 @@ export const CheckoutForm = observer(
       prefer: "discount",
     });
     // what points could pay if the order took no promotion
-    const bonusLimitWithoutPromotionUAH = Math.min(
-      usableBonusesUAH,
-      Math.max(
-        0,
-        Math.floor((Math.round(cartTotal * 100) - minPaymentKop) / 100)
-      )
-    );
+    const bonusLimitWithoutPromotionUAH = missingForBonusesKop
+      ? 0
+      : Math.min(
+          usableBonusesUAH,
+          Math.max(
+            0,
+            Math.floor((Math.round(cartTotal * 100) - minPaymentKop) / 100)
+          )
+        );
     const promotionChoices: PromotionPreference[] = [
       ...(availableGifts.length ? (["gift"] as const) : []),
       ...(availableDiscount ? (["discount"] as const) : []),
@@ -1193,12 +1203,13 @@ export const CheckoutForm = observer(
     // Points do not combine with any promotion — a discount (10% off takeaway)
     // or a gift (2+1 pizza) — as the backend enforces; a limit of 0 also clears
     // any amount entered.
-    const bonusLimitUAH = appliedPromotionName
-      ? 0
-      : Math.min(
-          usableBonusesUAH,
-          Math.max(0, Math.floor((payableKop - minPaymentKop) / 100))
-        );
+    const bonusLimitUAH =
+      appliedPromotionName || missingForBonusesKop
+        ? 0
+        : Math.min(
+            usableBonusesUAH,
+            Math.max(0, Math.floor((payableKop - minPaymentKop) / 100))
+          );
     bonusLimitRef.current = bonusLimitUAH;
     const bonusesUsable = showBonuses && bonusLimitUAH > 0;
 
@@ -1927,7 +1938,22 @@ export const CheckoutForm = observer(
               />
             </div>
           )}
+          {showBonuses && missingForBonusesKop > 0 && (
+            <div
+              style={{
+                marginTop: 20,
+              }}
+            >
+              <S.Control>
+                {t("checkout.form.bonus_free_delivery", {
+                  min: freeDeliveryFromKop / 100,
+                  missing: Math.ceil(missingForBonusesKop / 100),
+                })}
+              </S.Control>
+            </div>
+          )}
           {showBonuses &&
+            !missingForBonusesKop &&
             appliedPromotionName &&
             !promotionChoices.includes("none") && (
               <div
@@ -1945,6 +1971,7 @@ export const CheckoutForm = observer(
           {showBonuses &&
             !bonusesUsable &&
             !appliedPromotionName &&
+            !missingForBonusesKop &&
             minPaymentKop > 0 && (
               <div
                 style={{
