@@ -79,6 +79,11 @@ import {
 } from "~domains/promotions/cart-gifts";
 import { useKyivTime } from "~domains/promotions/promotion-window";
 import {
+  PurchaseData,
+  savePendingPurchase,
+  trackPurchase,
+} from "~lib/analytics";
+import {
   BonusInfoTooltipContent,
   BonusUnavailableReason,
 } from "./components/BonusInfoTooltipContent";
@@ -732,16 +737,38 @@ export const CheckoutForm = observer(
           },
         });
         removeFromLocalStorage(localStorageKeys.draftOrder);
+        // GA4 purchase: only the goods after discounts and bonuses, delivery
+        // separately, and nothing about the customer
+        const purchase: PurchaseData = {
+          value: Math.max(
+            0,
+            Math.round(
+              (cartTotal - promotionDiscountUAH) * 100 - bonusesToUse
+            ) / 100
+          ),
+          shipping: deliveryFee > 0 ? deliveryFee : undefined,
+          items: cart.items.map((item) => ({
+            item_id: item.product.id + "",
+            item_name: item.product.name,
+            price:
+              (getNewProductPrice(item.product, item.variant)?.price ?? 0) /
+              100,
+            quantity: item.quantity,
+          })),
+        };
         if (bonusesToUse > 0) {
           queryClient.invalidateQueries({ queryKey: ["userBonus"] });
           queryClient.invalidateQueries({ queryKey: ["clientBonus"] });
         }
         if (res.data?.form) {
+          // prepaid: the order counts once WayForPay reports it paid (OrderStatusPage)
+          savePendingPurchase(purchase);
           wayforpayFormContainer.current.innerHTML = res.data.form;
           //   onRedirectToThankYouPage();
           wayforpayFormContainer.current.querySelector("form").submit();
         } else {
           const order_id = res.data?.poster_order?.incoming_order_id;
+          trackPurchase(order_id, purchase);
 
           navigate(
             ROUTES.THANKYOU.buildPath(
