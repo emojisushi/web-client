@@ -1427,6 +1427,8 @@ export const CheckoutForm = observer(
           <SegmentedControl
             showSkeleton={loading}
             name={FormNames.ShippingMethodCode}
+            // "Забрати самостійно −10%" next to "Доставка кур’єром" on one line
+            compact
             items={shippingMethodOptions}
             value={formik.values[FormNames.ShippingMethodCode]}
             onChange={handleShippingMethodChange}
@@ -1528,7 +1530,17 @@ export const CheckoutForm = observer(
                     loading={loading}
                     name={FormNames.House}
                     placeholder={t("checkout.form.house.placeholder")}
-                    onChange={handleChange}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                      // no spaces, dots, commas or capitals: "12а", "5/2", not "12 А."
+                      const house = e.currentTarget.value
+                        .replace(/[\s.,]/g, "")
+                        .toLowerCase();
+                      setToLocalStorage(localStorageKeys.draftOrder, {
+                        ...formik.values,
+                        [FormNames.House]: house,
+                      });
+                      formik.setFieldValue(FormNames.House, house);
+                    }}
                     onBlur={formik.handleBlur}
                     value={formik.values[FormNames.House]}
                     error={
