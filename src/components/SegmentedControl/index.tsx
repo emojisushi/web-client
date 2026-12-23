@@ -13,6 +13,8 @@ type SegmentedControlProps = Omit<
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;
   value: string | number | null;
   showSkeleton?: boolean;
+  // smaller text and side padding, for long labels that must fit on one line
+  compact?: boolean;
 };
 
 export const SegmentedControl = forwardRef<
@@ -25,6 +27,7 @@ export const SegmentedControl = forwardRef<
     onChange,
     value,
     showSkeleton = false,
+    compact = false,
     as,
     ...rest
   } = props;
@@ -44,6 +47,7 @@ export const SegmentedControl = forwardRef<
             name={name}
             onChange={onChange}
             selected={option.value === value}
+            compact={compact}
             key={index}
           />
         ))}
@@ -66,8 +70,9 @@ const Segment = (props: {
   onChange: (e: ChangeEvent<HTMLInputElement>) => void;
   selected: boolean;
   name: string;
+  compact: boolean;
 }) => {
-  const { item, index, length, onChange, selected, name } = props;
+  const { item, index, length, onChange, selected, name, compact } = props;
 
   const theme = useTheme();
   const internal_id = useId();
@@ -99,14 +104,17 @@ const Segment = (props: {
       />
       <S.Label
         $selected={selected}
+        $compact={compact}
         style={{
           ...(isFirstOption && firstOptionStyles),
           ...(isLastOption && lastOptionStyles),
         }}
         htmlFor={internal_id}
       >
-        {item.label}
-        {item.badge && <S.Badge>{item.badge}</S.Badge>}
+        <S.Text>
+          {item.label}
+          {item.badge && <S.Badge>{item.badge}</S.Badge>}
+        </S.Text>
       </S.Label>
     </>
   );

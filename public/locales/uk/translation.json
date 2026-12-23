@@ -183,7 +183,7 @@
         "placeholder": "Оберіть найближчий район"
       },
       "spot": {
-        "placeholder": "Оберіть найближчий заклад"
+        "placeholder": "Оберіть заклад для самовивозу"
       },
       "street": {
         "placeholder": "Вулиця",
@@ -233,8 +233,9 @@
     "hours" : "години"
   },
   "shippingMethods": {
-    "courier": "Доставка",
-    "pickup": "Самовивіз"
+    "courier": "Доставка кур’єром",
+    "pickup": "Забрати самостійно",
+    "takeaway": "Забрати самостійно"
   },
   "paymentMethods": {
     "card": "Карткою",

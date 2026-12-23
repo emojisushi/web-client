@@ -14,15 +14,19 @@ const Wrapper = styled.div`
 
 const Label = styled.label<{
   $selected: boolean;
+  $compact: boolean;
 }>`
   position: relative;
   /* room below for the selected marker when the label takes two lines */
-  padding: 6px 6px 9px;
+  padding: ${({ $compact }) => ($compact ? "6px 4px 9px" : "6px 6px 9px")};
   margin: 2px;
-  font-size: 14px;
+  font-size: ${({ $compact }) => ($compact ? "13px" : "14px")};
   line-height: 1.2;
   text-align: center;
-  width: 100%;
+  /* sized by its text, so a longer label ("Забрати самостійно −10%") gets
+     more room and stays on one line next to a short one */
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -52,12 +56,18 @@ const Input = styled.input<{
   }
 `;
 
+// the label and its badge as one run of text: on a narrow screen the badge
+// wraps together with the last word instead of standing in its own column
+const Text = styled.span`
+  text-wrap: balance;
+`;
+
 // a short accent next to the label, e.g. "−10%" on a tab with a discount
 const Badge = styled.span`
-  margin-left: 6px;
+  margin-left: 5px;
   color: ${({ theme }) => theme.colors.brand};
   font-weight: 600;
   white-space: nowrap;
 `;
 
-export { Wrapper, Label, Input, Badge };
+export { Wrapper, Label, Input, Text, Badge };

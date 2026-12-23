@@ -17,6 +17,7 @@ import { CancelSvg } from "~components/svg/CancelSvg";
 import { useNavigate } from "react-router-dom";
 import { useEffect } from "react";
 import { Button } from "~common/ui-components/Button/Button";
+import { trackPendingPurchase } from "~lib/analytics";
 
 enum OrderStatus {
   WAITING = 1,
@@ -41,6 +42,8 @@ export const OrderStatusPage = () => {
 
   useEffect(() => {
     if (order?.status === OrderStatus.PAID) {
+      // the order number shown on the thank-you page
+      trackPendingPurchase(order.poster_id);
       navigate(
         `${ROUTES.THANKYOU.path}?order_id=${order.poster_id} (${order.online_payment_id})&online_order=true&location_confirmed=true&wait_time=${wait_time}`
       );
