@@ -634,12 +634,16 @@ export const CheckoutForm = observer(
 
       const [firstname, ...restOfName] = name.trim().split(/\s+/);
       const lastname = restOfName.join(" ") || undefined;
+      // the flat fields are hidden for a private house but keep their values
+      const isFlat =
+        !isTakeawayShipmentMethod &&
+        values.house_type === HouseType.HighRiseBuilding;
       let address;
       let addressDetails;
       if (addressAutocomplete) {
         address = street;
         addressDetails = [["Будинок", house]];
-        if (values.house_type === HouseType.HighRiseBuilding) {
+        if (isFlat) {
           addressDetails = [
             ...addressDetails,
             ["Квартира", apartment],
@@ -656,9 +660,13 @@ export const CheckoutForm = observer(
         address = [
           ["Вулиця", street],
           ["Будинок", house],
-          ["Квартира", apartment],
-          ["Під'їзд", entrance],
-          ["Поверх", floor],
+          ...(isFlat
+            ? [
+                ["Квартира", apartment],
+                ["Під'їзд", entrance],
+                ["Поверх", floor],
+              ]
+            : []),
         ]
           .filter(([label, value]) => !!value)
           .map(([label, value]) => `${label}: ${value}`)
@@ -712,11 +720,12 @@ export const CheckoutForm = observer(
           spot_id: resultant_spot_id,
           house_type: isTakeawayShipmentMethod ? undefined : values.house_type,
           house: isTakeawayShipmentMethod ? undefined : values.house,
-          floor: isTakeawayShipmentMethod ? undefined : values.floor,
-          apartment: isTakeawayShipmentMethod ? undefined : values.apartment,
-          entrance: isTakeawayShipmentMethod ? undefined : values.entrance,
+          floor: isFlat ? values.floor : undefined,
+          apartment: isFlat ? values.apartment : undefined,
+          entrance: isFlat ? values.entrance : undefined,
 
-          change,
+          // the field is hidden for other payments but keeps what was typed
+          change: isCashPaymentMethod ? change : "",
           sticks: +sticks,
           training_sticks: +training_sticks,
           no_cutlery,
@@ -1255,6 +1264,16 @@ export const CheckoutForm = observer(
       });
     }, [bonusLimitUAH]);
 
+    // The points were chosen but the order can't take them any more (e.g.
+    // delivery below the free delivery threshold): forget the choice, or on
+    // switching back the client would get neither the promotion nor the points.
+    const bonusesOffered = promotionChoices.includes("none");
+    useEffect(() => {
+      if (promotionChoice === "none" && !bonusesOffered) {
+        setPromotionChoice("gift");
+      }
+    }, [promotionChoice, bonusesOffered]);
+
     const bonusDiscount =
       bonusesUsable && useBonuses ? Number(bonusAmount) || 0 : 0;
     const totalToPay = Math.max(
@@ -1419,7 +1438,11 @@ export const CheckoutForm = observer(
         apartment: user?.apartment ?? "",
         entrance: user?.entrance ?? "",
         floor: user?.floor ?? "",
-        // house_type: user?.house_type as HouseType | HouseType.PrivateHouse,
+        // Not the saved house_type: orders used to go out as a private house
+        // with a flat filled in, so a saved flat is the better sign.
+        house_type: user?.apartment
+          ? HouseType.HighRiseBuilding
+          : HouseType.PrivateHouse,
         house: user?.house ?? "",
         street: user?.street ? Number(user.street) : "",
       };
@@ -1435,6 +1458,9 @@ export const CheckoutForm = observer(
         ...formik.values,
         ...userValues,
       });
+      setValidationSchema(
+        getValidationSchema({ ...formik.values, ...userValues })
+      );
     }, [loading, user]);
 
     return (
@@ -1969,10 +1995,18 @@ export const CheckoutForm = observer(
                   const choice = promotionChoices.find(
                     (c) => c === e.currentTarget.value
                   );
-                  if (!choice) {
+                  if (!choice || choice === promotionPreference) {
                     return;
                   }
                   setPromotionChoice(choice);
+                  // Choosing the points gives up the promotion, so spend them
+                  // right away, as many as the order takes. Another choice
+                  // drops the limit to 0, which switches them off.
+                  if (choice === "none") {
+                    setUseBonuses(true);
+                    setBonusAmount(bonusLimitWithoutPromotionUAH + "");
+                    setBonusError("");
+                  }
                 }}
               />
             </div>
